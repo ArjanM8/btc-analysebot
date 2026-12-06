@@ -1,0 +1,9 @@
+[Unit]
+Description=BTC Analysis Bot analysis (regimes, patterns, validation)
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/btcbot
+Environment=BTCBOT_DB=/opt/btcbot/data/btc.db
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/btcbot/venv/bin/python -m btcbot.run_analysis

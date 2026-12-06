@@ -1,0 +1,15 @@
+[Unit]
+Description=BTC Analysis Bot dashboard
+After=network-online.target
+
+[Service]
+WorkingDirectory=/opt/btcbot
+Environment=BTCBOT_DB=/opt/btcbot/data/btc.db
+Environment=BTCBOT_PORT=8080
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/btcbot/venv/bin/python -m btcbot.web.app
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

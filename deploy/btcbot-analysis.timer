@@ -1,0 +1,9 @@
+[Unit]
+Description=BTC Analysis Bot analysis every night
+
+[Timer]
+OnCalendar=*-*-* 04:10
+Persistent=true
+
+[Install]
+WantedBy=timers.target

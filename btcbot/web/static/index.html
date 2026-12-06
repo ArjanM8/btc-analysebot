@@ -1,0 +1,873 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BTC Analysis</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:#090A0C; --card:#111317; --card2:#0d0f12; --line:#1E222A; --line2:#2a2f3a; --hair:rgba(255,255,255,.04);
+    --text:#e6e9ef; --dim:#8b92a1; --faint:#5b6270;
+    /* functional, muted status colours: the same in tags, legend and timeline */
+    --up:#30A46C; --down:#E5484D; --side:#F5A623; --info:#3B82F6;
+    --b1:#3B82F6; --b2:#8E7CC3; --b3:#D9826B; --b4:#4FB0AE;
+    --good:#30A46C; --bad:#E5484D; --warn:#F5A623;
+    --radius:6px;
+    --sans:"Inter","Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;
+    --mono:"JetBrains Mono","Roboto Mono",ui-monospace,"Cascadia Mono",Consolas,monospace;
+  }
+  * { box-sizing:border-box; }
+  [hidden] { display:none !important; }   /* the hidden attribute also wins over elements with their own display */
+  html { background:var(--bg); color-scheme:dark; }
+  body { margin:0; padding:16px; color:var(--text); background:var(--bg); font:13px/1.45 var(--sans); font-variant-numeric:tabular-nums; }
+  .page { max-width:1280px; margin:0 auto; }
+  .mono, .num, td.n, .pc, .big-num, .meta, #asof, #foot, .cmp { font-family:var(--mono); font-variant-numeric:tabular-nums; }
+
+  header { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:12px; }
+  h1 { font-size:14px; font-weight:600; margin:0; letter-spacing:.01em; }
+  h1 span { color:var(--faint); font-weight:400; }
+  h2 { display:flex; align-items:center; gap:7px; font-size:11px; font-weight:600; color:var(--dim); text-transform:uppercase; letter-spacing:.09em; margin:0 0 10px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:14px 16px; display:flex; flex-direction:column; }
+  .grid { display:grid; gap:12px; }
+  .g2 { grid-template-columns:repeat(auto-fit,minmax(340px,1fr)); }
+  .section { margin-top:12px; }
+  .row { display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
+  .between { justify-content:space-between; }
+  .dim { color:var(--dim); } .good { color:var(--good); } .bad { color:var(--bad); }
+
+  /* status top right: small dot with a short label; the full text is in the footer */
+  .st { display:inline-flex; align-items:center; gap:7px; font:600 10.5px/1 var(--sans); letter-spacing:.08em; text-transform:uppercase; color:var(--dim); }
+  .dot { width:7px; height:7px; border-radius:50%; background:var(--faint); }
+  .st.ok .dot { background:var(--good); } .st.behind .dot { background:var(--warn); }
+  .st.ok { color:var(--text); } .st.behind { color:var(--warn); }
+
+  /* compact, angular status tags */
+  .badge { display:inline-flex; align-items:center; padding:2px 6px; border-radius:3px; font-size:11px; font-weight:600; letter-spacing:.05em;
+           text-transform:uppercase; border:1px solid transparent; line-height:1.35; white-space:nowrap; }
+  .badge.big { font-size:11.5px; padding:3px 8px; }
+  .b-up   { color:#4cc38a; background:rgba(48,164,108,.12);  border-color:rgba(48,164,108,.42); }
+  .b-down { color:#f2686c; background:rgba(229,72,77,.12);   border-color:rgba(229,72,77,.42); }
+  .b-side { color:#f7b955; background:rgba(245,166,35,.11);  border-color:rgba(245,166,35,.40); }
+  .b-v0 { color:#99a1b2; background:rgba(148,163,184,.06); border-color:rgba(148,163,184,.20); }
+  .b-v1 { color:#b4bbc9; background:rgba(148,163,184,.10); border-color:rgba(148,163,184,.32); }
+  .b-v2 { color:#e2e6ee; background:rgba(148,163,184,.18); border-color:rgba(148,163,184,.50); }
+  .b-B1 { color:#6aa3f8; background:rgba(59,130,246,.12);  border-color:rgba(59,130,246,.42); }
+  .b-B2 { color:#a999da; background:rgba(142,124,195,.12); border-color:rgba(142,124,195,.42); }
+  .b-B3 { color:#e4a08e; background:rgba(217,130,107,.12); border-color:rgba(217,130,107,.42); }
+  .b-B4 { color:#6fc5c3; background:rgba(79,176,174,.12);  border-color:rgba(79,176,174,.42); }
+  .meta { color:var(--dim); font-size:11.5px; margin-top:6px; }
+  .lown { color:var(--warn); font-size:11px; font-family:var(--mono); }
+
+  /* (i) icon with tooltip: the explanation lives here instead of under the labels */
+  .i { position:relative; display:inline-flex; align-items:center; justify-content:center; flex:none; width:13px; height:13px; border:1px solid #2E3440;
+       border-radius:50%; font:600 8.5px/1 var(--sans); color:#64748B; cursor:help; text-transform:none; letter-spacing:0; user-select:none; }
+  .i:hover, .i:focus { color:#E2E8F0; border-color:#64748B; outline:0; }
+  .i::after { content:attr(data-tip); position:absolute; z-index:30; left:-4px; top:calc(100% + 7px); width:max-content; max-width:270px; padding:8px 10px;
+              background:#181B20; border:1px solid #2E3440; border-radius:4px; box-shadow:0 8px 24px rgba(0,0,0,.55); color:#c6ccd8;
+              font:400 11.5px/1.5 var(--sans); text-align:left; white-space:normal; text-transform:none; letter-spacing:0;
+              opacity:0; pointer-events:none; transform:translateY(-2px); transition:opacity .12s, transform .12s; }
+  .i:hover::after, .i:focus::after { opacity:1; transform:none; }
+  .i.r::after { left:auto; right:-4px; }
+
+  /* market at a glance: a compact bar with separated values */
+  .statusbar { display:flex; flex-wrap:wrap; align-items:stretch; margin-bottom:12px; background:var(--card); border:1px solid var(--line); border-radius:var(--radius); }
+  .si { display:flex; flex-direction:column; justify-content:center; gap:3px; padding:9px 16px; border-left:1px solid var(--line); min-width:0; }
+  .si:first-child { border-left:0; }
+  .si .sl { font-size:10px; font-weight:600; color:var(--faint); text-transform:uppercase; letter-spacing:.09em; }
+  .si .sv { display:flex; align-items:center; gap:7px; font-size:12.5px; white-space:nowrap; }
+  .si.end { margin-left:auto; flex-direction:row; align-items:center; }
+
+  /* metric rows: one line per metric */
+  .kv { display:flex; flex-direction:column; margin-top:12px; }
+  .kr { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:6px 0; border-bottom:1px solid var(--hair); }
+  .kr:last-child { border-bottom:0; }
+  .kr:hover { background:rgba(255,255,255,.02); }
+  .kl { display:flex; align-items:center; gap:7px; color:var(--text); font-size:12.5px; white-space:nowrap; min-width:0; }
+  .kvr { display:flex; align-items:center; gap:14px; }
+  .cmp { color:#64748B; font-size:11px; white-space:nowrap; width:92px; text-align:right; }
+  .num { font-size:13px; font-weight:600; min-width:62px; text-align:right; white-space:nowrap; }
+  .num.neutral { color:var(--text); }
+  .kg { flex:none; width:78px; display:flex; justify-content:flex-end; }
+  /* scale gauge: a 2px line with a small marker */
+  .gauge { position:relative; width:78px; height:14px; }
+  .gauge .ln { position:absolute; top:6px; height:2px; display:block; }
+  .gauge .fill { background:rgba(198,204,216,.55); }
+  .gauge .tick { position:absolute; top:4px; width:1px; height:6px; background:var(--line2); display:block; }
+  .gauge .zero { position:absolute; top:3px; width:1px; height:8px; background:var(--dim); display:block; }
+  .gauge .avg { position:absolute; top:3px; width:1px; height:8px; background:var(--faint); display:block; margin-left:-0.5px; }
+  .gauge .pin { position:absolute; top:2px; width:2px; height:10px; margin-left:-1px; background:#fff; border-radius:1px; display:block; }
+
+  .big-num { font-size:24px; font-weight:600; letter-spacing:-.02em; line-height:1.1; }
+  .meter { height:4px; background:var(--card2); border-radius:2px; overflow:hidden; margin:10px 0 12px; }
+  .meter > i { display:block; height:100%; background:var(--info); opacity:.8; }
+  .mini { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+  .mini div { background:var(--card2); border:1px solid var(--line); border-radius:4px; padding:7px 10px; }
+  .mini b { display:block; font:600 13px var(--mono); }
+  .mini span { color:var(--faint); font-size:10.5px; text-transform:uppercase; letter-spacing:.06em; }
+
+  /* timeline */
+  .legend { display:flex; flex-wrap:wrap; gap:4px 16px; color:var(--dim); font-size:11px; margin-bottom:8px; }
+  .legend .grp { display:flex; align-items:center; gap:8px; }
+  .legend .grp > b { color:var(--faint); font-weight:600; text-transform:uppercase; letter-spacing:.06em; font-size:10px; }
+  .sw { display:inline-flex; align-items:center; gap:5px; }
+  .sw i { width:9px; height:9px; border-radius:2px; display:inline-block; }
+  .chartwrap { position:relative; }
+  canvas { width:100%; height:340px; display:block; background:var(--card2); border:1px solid var(--line); border-radius:4px; }
+  #tip { position:absolute; pointer-events:none; background:rgba(9,10,12,.97); border:1px solid var(--line2); border-radius:4px; padding:9px 11px;
+         font-size:12px; display:none; white-space:nowrap; z-index:2; box-shadow:0 8px 24px rgba(0,0,0,.5); min-width:170px; }
+  #tip .d { color:var(--dim); font:11px var(--mono); }
+  #tip .tp { font:600 17px var(--mono); margin:2px 0 7px; }
+  #tip .tr { display:flex; align-items:center; gap:10px; margin-top:5px; }
+  #tip .tl { color:var(--faint); font-size:10px; text-transform:uppercase; letter-spacing:.08em; width:46px; flex:none; }
+  .seg { display:inline-flex; background:var(--card2); border:1px solid var(--line); border-radius:4px; padding:2px; }
+  .seg button { background:none; border:0; color:var(--dim); padding:4px 10px; border-radius:3px; font:500 11.5px var(--sans); cursor:pointer; }
+  .seg button.on, .seg button[aria-selected="true"] { background:var(--line2); color:var(--text); }
+  .seg button:hover { color:var(--text); }
+  .seg button:focus-visible, .btn:focus-visible { outline:1px solid var(--info); outline-offset:2px; }
+  .btn { background:var(--card2); border:1px solid var(--line2); color:var(--text); padding:6px 12px; border-radius:4px; font:500 12px var(--sans); cursor:pointer; }
+  .btn:hover { background:var(--line); }
+
+  /* validation card */
+  .valtext { font-size:13px; line-height:1.5; }
+  .valtext b { font:600 13px var(--mono); }
+  .dots { display:flex; flex-wrap:wrap; gap:3px; margin:10px 0 4px; }
+  .dots i { width:9px; height:9px; border-radius:2px; background:rgba(229,72,77,.35); }
+  .dots i.h { background:var(--good); } .dots i.x { background:var(--line2); }
+  .dotkey { display:flex; flex-wrap:wrap; gap:4px 14px; color:var(--faint); font-size:11px; }
+  .dotkey span { display:inline-flex; align-items:center; gap:5px; }
+  .dotkey i { width:8px; height:8px; border-radius:2px; display:inline-block; }
+  #patBody { margin-top:12px; padding-top:12px; border-top:1px solid var(--line); }
+
+  /* tables */
+  .wrap { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; }
+  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--hair); white-space:nowrap; font-size:12px; }
+  tbody tr:hover td, .nrow:hover { background:rgba(255,255,255,.02); }
+  th { color:var(--faint); font-weight:600; font-size:10px; text-transform:uppercase; letter-spacing:.07em; user-select:none; border-bottom:1px solid var(--line); }
+  th.sortable { cursor:pointer; } th.sortable:hover { color:#E2E8F0; }
+  th.r, td.r { text-align:right; padding-left:24px; }
+  .tt { display:inline-block; padding:2px 6px; border-radius:3px; border:1px solid transparent; font-size:10px; font-weight:600;
+        text-transform:uppercase; letter-spacing:.04em; line-height:1.4; white-space:nowrap; }
+  .tt.ok   { color:#4cc38a; background:rgba(48,164,108,.12); border-color:rgba(48,164,108,.42); }
+  .tt.no   { color:#f2686c; background:rgba(229,72,77,.12);  border-color:rgba(229,72,77,.42); }
+  .tt.few  { color:#99a1b2; background:rgba(148,163,184,.06); border-color:rgba(148,163,184,.22); }
+  /* long list: its own scroll area, the header stays on top */
+  .wrap.patwrap { max-height:560px; overflow:auto; }
+  #pat thead th { position:sticky; top:0; background:#111317; z-index:10; box-shadow:inset 0 -1px 0 var(--line); border-bottom:0; }
+  th .arrow { margin-left:4px; font-size:9px; }
+  td.n, th.n { text-align:right; }
+  .toggle { display:inline-flex; align-items:center; gap:8px; color:var(--dim); cursor:pointer; user-select:none; font-size:12px; }
+  .toggle input { appearance:none; width:28px; height:16px; border-radius:99px; background:var(--line2); position:relative; cursor:pointer; margin:0; transition:background .15s; }
+  .toggle input::after { content:""; position:absolute; top:2px; left:2px; width:12px; height:12px; border-radius:50%; background:var(--text); transition:transform .15s; }
+  .toggle input:checked { background:var(--good); } .toggle input:checked::after { transform:translateX(12px); background:var(--bg); }
+  .empty { color:var(--dim); padding:16px 4px; }
+  footer { margin-top:16px; padding-top:10px; border-top:1px solid var(--line); display:flex; flex-wrap:wrap; gap:2px 14px; color:var(--faint); font-size:11px; }
+  footer .fs { display:inline-flex; align-items:center; gap:6px; }
+  footer .sep { color:var(--line2); }
+  #foot { font-size:10.5px; }
+
+  /* multi-timeframe */
+  #compass { margin-bottom:12px; }
+  .compass { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px; }
+  .tf { background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:11px 14px; display:flex; align-items:center; justify-content:space-between; gap:10px; }
+  .tf .t { color:var(--faint); font-size:10px; font-weight:600; text-transform:uppercase; letter-spacing:.09em; margin-bottom:5px; }
+  .tf .sub2 { color:var(--dim); font:11.5px var(--mono); text-align:right; white-space:nowrap; }
+
+  /* follow-up regimes */
+  .nexthead { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px; }
+  .nrow { display:grid; grid-template-columns:minmax(130px,auto) 1fr 74px; align-items:center; gap:12px; padding:5px 0; border-bottom:1px solid var(--hair); }
+  .nrow:last-child { border-bottom:0; }
+  .bar { height:4px; background:var(--card2); border-radius:2px; overflow:hidden; }
+  .bar > i { display:block; height:100%; border-radius:2px; opacity:.9; }
+  .nrow .pc { text-align:right; font-size:12px; }
+  .nrow .pc small { color:var(--faint); margin-left:6px; font-size:10.5px; }
+  .subh { font-size:10px; font-weight:600; color:var(--faint); text-transform:uppercase; letter-spacing:.08em; margin:14px 0 4px; }
+  tr.cur td { background:rgba(255,255,255,.03); }
+  td.dimcell { color:var(--faint); }
+  @media (max-width:640px) { .nrow { grid-template-columns:1fr 64px; } .nrow .bar { grid-column:1 / -1; order:3; } }
+  @media (max-width:640px) { body { padding:10px; } canvas { height:280px; } .si { padding:8px 12px; } .kg { display:none; } .cmp { display:none; } }
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <h1>BTC Analysis <span id="asof"></span></h1>
+    <span class="st" id="status" title=""><i class="dot"></i><span id="statustext">loading…</span></span>
+  </header>
+
+  <section id="summaryWrap" hidden>
+    <div class="statusbar" id="summaryBar"></div>
+  </section>
+
+  <section id="compass" hidden>
+    <h2>Multi-timeframe <span class="i" tabindex="0" data-tip="Each timeframe is classified on its own candles (EMA200 and volatility per timeframe). This can differ from the regime below, which rests on hourly data.">i</span></h2>
+    <div class="compass" id="tfs"></div>
+  </section>
+
+  <div id="empty" class="card empty" hidden>No analysis yet. The data is being collected and the nightly analysis will follow.</div>
+
+  <div id="main" hidden>
+    <div class="grid g2">
+      <div class="card">
+        <h2>Rules-based regime (A) <span class="i" id="rulesTip" tabindex="0" data-tip="Regime based on fixed rules: trend from price versus the EMA200 and its slope, volatility from the ATR percentile.">i</span></h2>
+        <div class="row" id="rulesBadges"></div>
+        <div class="meta" id="rulesSince"></div>
+        <div class="meta" id="rulesDur" style="margin-top:2px"></div>
+        <div class="kv" id="rulesWhy"></div>
+      </div>
+      <div class="card">
+        <h2>Regime discovered by model (B) <span class="i" id="hmmTip" tabindex="0" data-tip="The model has no fixed rules: it groups hours with similar behaviour into states.">i</span></h2>
+        <div class="row" id="hmmBadges"></div>
+        <div class="meta" id="hmmSince"></div>
+        <div class="meta" id="hmmDur" style="margin-top:2px"></div>
+        <div class="kv" id="hmmWhy"></div>
+      </div>
+    </div>
+
+    <div class="card section">
+      <div class="row between" style="margin-bottom:10px">
+        <h2 style="margin:0">Most likely follow-up regimes <span class="i" tabindex="0" data-tip="Which regime historically followed most often after the current regime ended. Counted per day, excluding the period that is running now. Descriptive and, unlike the patterns at the bottom, not tested on new data. Results based on fewer than 5 completed periods are flagged.">i</span></h2>
+        <div class="seg" id="nextMode" role="tablist" aria-label="Follow-up regimes view">
+          <button role="tab" id="tabFull" data-m="full" class="on" aria-selected="true" aria-controls="nextFull">Full regime</button>
+          <button role="tab" id="tabTrend" data-m="trend" aria-selected="false" aria-controls="nextTrend" tabindex="-1">Main trend only</button>
+        </div>
+      </div>
+      <div id="nextFull" class="grid g2" role="tabpanel" aria-labelledby="tabFull">
+        <div><div class="nexthead" id="nextRulesHead"></div><div id="nextRules"></div></div>
+        <div><div class="nexthead" id="nextHmmHead"></div><div id="nextHmm"></div></div>
+      </div>
+      <div id="nextTrend" class="grid g2" role="tabpanel" aria-labelledby="tabTrend" hidden>
+        <div>
+          <div class="nexthead" id="trendHead"></div>
+          <div class="meta" id="trendDur" style="margin:0 0 6px"></div>
+          <div id="trendNext"></div>
+        </div>
+        <div>
+          <div class="wrap"><table id="trendTbl"><thead><tr>
+            <th>Main trend</th><th class="n">Completed</th><th class="n">Mean</th><th class="n">Median</th><th class="n">Longest</th>
+          </tr></thead><tbody></tbody></table></div>
+          <h3 class="subh">Transition probability at the end of the main trend</h3>
+          <div class="wrap"><table id="trendMatrix"><thead><tr>
+            <th>From \ to</th><th class="n">rising</th><th class="n">falling</th><th class="n">sideways</th>
+          </tr></thead><tbody></tbody></table></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid g2 section">
+      <div class="card" id="agreeCard">
+        <h2>Agreement between rules and model <span class="i" tabindex="0" data-tip="Compares the volatility axis: rules calm, normal or wild versus the calmest, middle and wildest model state. The model has no separate trend axis.">i</span></h2>
+        <div class="row between" style="align-items:flex-end">
+          <div class="big-num" id="agreeAll">–</div>
+          <div class="meta" style="text-align:right;margin:0">whole history · <span id="agreeNow"></span></div>
+        </div>
+        <div class="meter"><i id="agreeBar" style="width:0%"></i></div>
+        <div class="mini">
+          <div><b id="agree30">–</b><span>30 days</span></div>
+          <div><b id="agree365">–</b><span>1 year</span></div>
+          <div><b id="agreeAll2">–</b><span>overall</span></div>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Similar situations from the past</h2>
+        <div class="wrap"><table id="nb"><thead><tr>
+          <th>Afterwards</th><th class="n">Count</th><th class="n">Mean</th><th class="n">Median</th>
+          <th class="n">Positive</th><th class="n">Worst</th><th class="n">Best</th>
+        </tr></thead><tbody></tbody></table></div>
+      </div>
+    </div>
+
+    <div class="card section">
+      <div class="row between" style="margin-bottom:10px">
+        <h2 style="margin:0">Regimes over the years</h2>
+        <div class="seg" id="range">
+          <button data-d="0">All</button><button data-d="1825">5 years</button>
+          <button data-d="730" class="on">2 years</button><button data-d="365">1 year</button><button data-d="90">90 days</button>
+        </div>
+      </div>
+      <div class="legend" id="legend"></div>
+      <div class="chartwrap"><canvas id="tl"></canvas><div id="tip"></div></div>
+    </div>
+
+    <div class="card section">
+      <h2>Patterns and validation</h2>
+      <div class="valtext" id="valText"></div>
+      <div class="dots" id="valDots" aria-hidden="true"></div>
+      <div class="dotkey" id="valKey"></div>
+      <div class="row between" style="margin-top:12px">
+        <button class="btn" id="patToggle" aria-expanded="false" aria-controls="patBody"></button>
+        <span class="meta" id="valNote" style="margin:0"></span>
+      </div>
+      <div id="patBody" hidden>
+        <div class="row between" style="margin-bottom:8px">
+          <div class="seg" id="kindFilter">
+            <button data-k="all" class="on">All</button><button data-k="rules">Rules</button><button data-k="hmm">Model</button><button data-k="combo">Composite</button>
+          </div>
+          <label class="toggle"><input type="checkbox" id="holdsOnly"> Only patterns that hold up</label>
+        </div>
+        <div class="meta" id="patSummary" style="margin:0 0 8px"></div>
+        <div class="wrap patwrap"><table id="pat"><thead></thead><tbody></tbody></table></div>
+        <div class="empty" id="patEmpty" hidden></div>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    <span class="fs" id="footStatus"><i class="dot"></i><span id="foot"></span></span>
+    <span class="sep">|</span>
+    <span id="disclaimer"></span>
+  </footer>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const DAY = 86400000;
+const FF = '"Inter", "Segoe UI", system-ui, sans-serif';
+const MONO = '"JetBrains Mono", "Roboto Mono", ui-monospace, Consolas, monospace';
+const COL = { up:"#30A46C", down:"#E5484D", side:"#F5A623", B1:"#3B82F6", B2:"#8E7CC3", B3:"#D9826B", B4:"#4FB0AE" };
+const TREND_KEY = { rising:"up", falling:"down", sideways:"side" };
+const VOL_I = { calm:0, normal:1, wild:2 };
+const VOL_A = [0.22, 0.5, 0.85];
+const KIND = { rules:"Rules", hmm:"Model", combo:"Composite" };
+let nextMode = "full", patOpen = false;
+let state = null, rangeDays = 730, kindFilter = "all", holdsOnly = false, sortKey = null, sortDir = 1, hover = null, geo = null;
+
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const nf = (d, sign) => new Intl.NumberFormat("en-US", { minimumFractionDigits:d, maximumFractionDigits:d, signDisplay: sign ? "exceptZero" : "auto" });
+const pct = (x, d=2, sign=true) => x == null ? "–" : nf(d, sign).format(x*100) + "%";
+const num = (x, d=2) => x == null ? "–" : nf(d).format(x);
+const fmtDate = ms => new Date(ms).toLocaleDateString("en-GB", { day:"2-digit", month:"short", year:"numeric" });
+const fmtTime = ms => new Date(ms).toLocaleString("en-GB", { day:"2-digit", month:"2-digit", year:"numeric", hour:"2-digit", minute:"2-digit" });
+const usd = x => "$" + new Intl.NumberFormat("en-US", { maximumFractionDigits:0 }).format(x);
+const cls = x => x == null ? "" : x > 0 ? "good" : x < 0 ? "bad" : "";
+const tip = (text, extra = "") => `<span class="i ${extra}" tabindex="0" data-tip="${esc(text)}">i</span>`;
+
+function trendOf(label) { return label ? label.split("/")[0] : null; }
+function volOf(label) { return label ? label.split("/")[1] : null; }
+function badgeRules(label) {
+  const t = trendOf(label), v = volOf(label);
+  return `<span class="badge big b-${TREND_KEY[t] || "side"}">${esc(t)}</span><span class="badge big b-v${VOL_I[v] ?? 1}">${esc(v)}</span>`;
+}
+function badgeHmm(label) { return `<span class="badge big b-${esc(label)}">${esc(label)}</span>`; }
+const trendTag = t => `<span class="badge b-${TREND_KEY[t] || "side"}">${esc(t)}</span>`;
+const volTag = v => `<span class="badge b-v${VOL_I[v] ?? 1}">${esc(v)}</span>`;
+function labelHtml(kind, label) {
+  if (kind === "combo") return `<span>${esc(label)}</span>`;
+  if (kind === "hmm") return `<span class="badge b-${esc(label)}">${esc(label)}</span>`;
+  return `${trendTag(trendOf(label))} ${volTag(volOf(label))}`;
+}
+function trendColor(label, a) {
+  const hex = COL[TREND_KEY[trendOf(label)]]; if (!hex) return null;
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${n>>16},${(n>>8)&255},${n&255},${a})`;
+}
+
+/* number of consecutive days (up to and including the last) with the same value */
+function streak(key, valueOf) {
+  const tl = state.timeline; if (!tl.length) return null;
+  const cur = valueOf(tl[tl.length-1][key]); let n = 0;
+  for (let i = tl.length-1; i >= 0 && valueOf(tl[i][key]) === cur; i--) n++;
+  return n;
+}
+
+/* r = [label, value, colour class, explanation (tooltip), gauge html, comparison left of the value] */
+function kvRows(rows) {
+  const anyGauge = rows.some(r => r[4]), anyCmp = rows.some(r => r[5]);
+  return rows.map(r => `<div class="kr"><span class="kl">${r[0]}${r[3] ? tip(r[3]) : ""}</span>` +
+    `<span class="kvr">` +
+    (anyGauge ? `<span class="kg">${r[4] || ""}</span>` : "") +
+    (anyCmp ? `<span class="cmp">${r[5] || ""}</span>` : "") +
+    `<span class="num ${r[2] || ""}">${r[1]}</span></span></div>`).join("");
+}
+/* gauge: 2px line with zones (ticks), filled line up to `value` (from the zero mark when centred) and a marker;
+   avg = small tick for an average */
+function gauge(value, min, max, ticks = [], center = false, avg = null) {
+  if (value == null || Number.isNaN(value)) return "";
+  const f = v => Math.min(Math.max((v - min) / (max - min), 0), 1);
+  const at = v => (f(v) * 100).toFixed(1) + "%";
+  const from = center ? Math.min(0, value) : min, to = center ? Math.max(0, value) : value;
+  return `<span class="gauge" title="scale ${min} to ${max}">` +
+    `<i class="ln" style="left:0;right:0;background:var(--line2)"></i>` +
+    `<i class="ln fill" style="left:${at(from)};width:${((f(to) - f(from)) * 100).toFixed(1)}%"></i>` +
+    ticks.map(t => `<i class="tick" style="left:${at(t)}"></i>`).join("") +
+    (center ? `<i class="zero" style="left:${at(0)}"></i>` : "") +
+    (avg != null && !Number.isNaN(avg) ? `<i class="avg" style="left:${at(avg)}" title="average in this regime"></i>` : "") +
+    `<i class="pin" style="left:${at(value)}"></i></span>`;
+}
+
+/* ---------- market at a glance ---------- */
+function renderSummary() {
+  const s = state, wrap = $("summaryWrap");
+  wrap.hidden = !s.regime_rules;
+  if (!s.regime_rules) return;
+  const tr = trendOf(s.regime_rules), vo = volOf(s.regime_rules), n = streak("rules", trendOf);
+  const c = s.compass, tfs = c && ["4h", "1d", "1w"].map(k => c.tfs && c.tfs[k] && c.tfs[k].trend);
+  let tfHtml = '<span class="dim">–</span>';
+  if (tfs && tfs.every(Boolean)) {
+    const same = new Set(tfs).size === 1;
+    tfHtml = `<span class="${same ? "good" : ""}" style="${same ? "" : "color:var(--warn)"}">${same ? "Aligned" : "Divergent"}</span>` +
+      tip(`4h ${tfs[0]} · 1d ${tfs[1]} · 1w ${tfs[2]}` + (c.summary ? `. ${c.summary}` : ""));
+  }
+  const act = (s.combos_now && s.combos_now.active) || [];
+  let actHtml = s.combos_now ? '<span class="dim">None</span>' : '<span class="dim">–</span>';
+  if (act.length) {
+    const rows = (s.patterns || []).filter(p => p.kind === "combo" && act.includes(p.label));
+    const state_ = rows.some(p => p.holds === true) ? "validated" : rows.length && rows.every(p => p.holds === null) ? "too little data" : rows.length ? "not validated" : "not tested";
+    actHtml = `<b style="font-weight:600">${act.map(esc).join(", ")}</b><span class="lown">${state_}</span>`;
+  }
+  const note = (s.summary ? s.summary + " " : "") + "Generated automatically from the figures below. Descriptive, not a buy or sell recommendation.";
+  $("summaryBar").innerHTML =
+    `<div class="si"><span class="sl">Main trend</span><span class="sv">${trendTag(tr)}<span class="mono dim">${n != null ? n + "d" : ""}</span></span></div>` +
+    `<div class="si"><span class="sl">Volatility</span><span class="sv">${volTag(vo)}</span></div>` +
+    (s.regime_hmm ? `<div class="si"><span class="sl">Model</span><span class="sv">${badgeHmm(s.regime_hmm).replace(" big", "")}</span></div>` : "") +
+    `<div class="si"><span class="sl">Timeframes</span><span class="sv">${tfHtml}</span></div>` +
+    `<div class="si"><span class="sl">Active signal</span><span class="sv">${actHtml}</span></div>` +
+    `<div class="si end">${tip(note, "r")}</div>`;
+}
+
+/* ---------- multi-timeframe ---------- */
+function tfDuration(tf, hours) {
+  if (tf === "4h") return hours < 48 ? `${hours}h` : `${Math.floor(hours / 24)}d`;
+  if (tf === "1d") return `${hours / 24}d`;
+  return `${hours / 168}w`;
+}
+function renderCompass() {
+  const c = state.compass, sec = $("compass");
+  sec.hidden = !c; if (!c) return;
+  const names = { "4h":"Short · 4h", "1d":"Medium · 1d", "1w":"Long · 1w" };
+  $("tfs").innerHTML = ["4h", "1d", "1w"].map(tf => {
+    const e = c.tfs[tf];
+    if (!e) return `<div class="tf"><div><div class="t">${names[tf]}</div><span class="dim">Not enough history</span></div></div>`;
+    return `<div class="tf" title="last closed bar: ${fmtTime(e.as_of)}"><div><div class="t">${names[tf]}</div><div class="row">${badgeRules(e.label).replaceAll(" big", "")}</div></div>` +
+      `<div class="sub2">${esc(e.trend)}<br>${tfDuration(tf, e.duration_hours)}</div></div>`;
+  }).join("");
+}
+
+/* ---------- duration and follow-up regimes ---------- */
+const dd = n => `${nf(n % 1 ? 1 : 0).format(n)}d`;
+function durText(kind) { return durFrom(state.transitions && state.transitions[kind]); }
+function durFrom(tr) {
+  if (!tr || !tr.current) return "";
+  const cur = tr.current, st = tr.stats[cur.label];
+  const base = `Duration now ${dd(cur.days)}`;
+  if (!st) return base + " · no completed periods";
+  const small = st.small ? ` · n=${st.n}` : "";
+  const long = cur.days > st.median ? " · longer than usual" : "";
+  return `${base} · avg. ${dd(st.mean)} · med. ${dd(st.median)}${small}${long}`;
+}
+function labelColor(kind, label) {
+  if (kind === "hmm") return COL[label] || COL.B1;
+  return COL[TREND_KEY[trendOf(label)]] || COL.side;
+}
+/* number of observations; explicitly flagged below 5 completed periods */
+function basis(nxt) {
+  return nxt.small ? `<span class="lown">n=${nxt.total} · uncertain</span>` : `<span class="meta" style="margin:0">n=${nxt.total}</span>`;
+}
+
+/* ---------- main trend only ---------- */
+const TRENDS = ["rising", "falling", "sideways"];
+const trendBadge = trendTag;
+function renderTrend() {
+  const tr = state.transitions && state.transitions.rules_trend;
+  const cur = state.regime_rules ? trendOf(state.regime_rules) : null;
+  if (!tr || !cur) { $("trendHead").innerHTML = ""; $("trendNext").innerHTML = '<div class="empty">No main-trend statistics yet.</div>'; return; }
+  const nxt = tr.next[cur];
+  $("trendHead").innerHTML = `<span class="dim">After main trend</span> ${trendBadge(cur)}` + (nxt ? basis(nxt) : "");
+  $("trendDur").textContent = durFrom(tr);
+  const others = TRENDS.filter(t => t !== cur);
+  if (!nxt) {
+    $("trendNext").innerHTML = '<div class="empty">This main trend has not been completed in the history yet.</div>';
+  } else {
+    const rows = others.map(t => ({ t, p: nxt.to[t] ? nxt.to[t].p : 0, c: nxt.to[t] ? nxt.to[t].count : 0 })).sort((a, b) => b.p - a.p);
+    $("trendNext").innerHTML = rows.map(r =>
+      `<div class="nrow"><div>${trendBadge(r.t)}</div><div class="bar"><i style="width:${(r.p * 100).toFixed(1)}%;background:${COL[TREND_KEY[r.t]]}"></i></div>` +
+      `<div class="pc">${pct(r.p, 0, false)}<small>${r.c}×</small></div></div>`).join("");
+  }
+  const tb = document.querySelector("#trendTbl tbody"); tb.innerHTML = "";
+  for (const t of TRENDS) {
+    const s = tr.stats[t], row = document.createElement("tr"); if (t === cur) row.className = "cur";
+    row.innerHTML = s
+      ? `<td>${trendBadge(t)}</td><td class="n">${s.n}${s.small ? ' <span class="lown">&lt;5</span>' : ""}</td><td class="n">${dd(s.mean)}</td><td class="n">${dd(s.median)}</td><td class="n">${dd(s.max)}</td>`
+      : `<td>${trendBadge(t)}</td><td class="n dim" colspan="4">no completed periods</td>`;
+    tb.appendChild(row);
+  }
+  const mb = document.querySelector("#trendMatrix tbody"); mb.innerHTML = "";
+  for (const from of TRENDS) {
+    const n = tr.next[from], row = document.createElement("tr"); if (from === cur) row.className = "cur";
+    const cells = TRENDS.map(to => from === to ? '<td class="n dimcell">–</td>'
+      : `<td class="n" title="${n && n.to[to] ? n.to[to].count : 0}×">${n ? pct(n.to[to] ? n.to[to].p : 0, 0, false) : "–"}</td>`).join("");
+    row.innerHTML = `<td>${trendBadge(from)}${n && n.small ? ' <span class="lown">&lt;5</span>' : ""}</td>${cells}`;
+    mb.appendChild(row);
+  }
+}
+
+function renderNext() {
+  const full = nextMode === "full";
+  $("nextFull").hidden = !full; $("nextTrend").hidden = full;
+  document.querySelectorAll("#nextMode button").forEach(b => {
+    const on = b.dataset.m === nextMode;
+    b.classList.toggle("on", on); b.setAttribute("aria-selected", on); b.tabIndex = on ? 0 : -1;
+  });
+  renderTrend();
+  [["rules", "nextRules", "nextRulesHead", state.regime_rules, "After regime A"],
+   ["hmm", "nextHmm", "nextHmmHead", state.regime_hmm, "After regime B"]].forEach(([kind, id, headId, label, title]) => {
+    const head = $(headId), box = $(id);
+    if (!label) { head.innerHTML = ""; box.innerHTML = ""; return; }
+    const nxt = state.transitions && state.transitions[kind] && state.transitions[kind].next[label];
+    head.innerHTML = `<span class="dim">${title}</span> ${labelHtml(kind, label)}` + (nxt ? basis(nxt) : "");
+    if (!nxt) { box.innerHTML = '<div class="empty">This regime has not been completed in the history yet, so there are no transitions to show.</div>'; return; }
+    box.innerHTML = Object.entries(nxt.to).slice(0, 5).map(([to, v]) =>
+      `<div class="nrow"><div>${labelHtml(kind, to)}</div>` +
+      `<div class="bar"><i style="width:${(v.p * 100).toFixed(1)}%;background:${labelColor(kind, to)}"></i></div>` +
+      `<div class="pc">${pct(v.p, 0, false)}<small>${v.count}×</small></div></div>`).join("");
+  });
+}
+
+function renderWhy() {
+  const w = state.why;
+  if (!w) { $("rulesWhy").innerHTML = $("hmmWhy").innerHTML = '<span class="dim">No supporting figures available yet.</span>'; return; }
+  const trend = trendOf(state.regime_rules), vol = volOf(state.regime_rules);
+  const above = w.ema200_dist >= 0;
+  const trendNote = trend === "rising" ? "Above the EMA200 and slope positive → rising."
+    : trend === "falling" ? "Below the EMA200 and slope negative → falling." : "Price and slope do not point the same way → sideways.";
+  const p = w.atr_percentile;
+  const volNote = p == null ? "Not enough history for a percentile."
+    : `Volatility is in the ${pct(p,0,false)} percentile. Below 33% = calm, above 66% = wild → ${vol}.`;
+  $("rulesWhy").innerHTML = kvRows([
+    ["Price vs EMA200", pct(w.ema200_dist, 2), cls(w.ema200_dist), above ? "Price is above the EMA200." : "Price is below the EMA200."],
+    ["EMA200 slope (24h)", pct(w.ema200_slope, 2), cls(w.ema200_slope), trendNote],
+    ["Volatility (ATR%)", pct(w.atr_pct, 2, false), "neutral", "Average price range (ATR) per hour, as a percentage of the price."],
+    ["Volatility percentile", p == null ? "–" : pct(p, 0, false), "neutral", volNote, gauge(p, 0, 1, [0.33, 0.66])],
+    ["Trend strength (ADX)", num(w.adx, 1), "neutral", w.adx >= 25 ? "Strong trend (from 25)." : w.adx < 20 ? "Weak or no trend (below 20)." : "Moderate trend (20 to 25).", gauge(w.adx, 0, 50, [20, 25])],
+    ["Volume (z-score)", num(w.vol_z, 2), "neutral", "Relative to the last 100 hours; 0 is average.", gauge(w.vol_z, -3, 3, [], true)],
+    ["Funding rate", pct(w.funding, 4), "neutral", "Per 8 hours, perpetual futures."],
+  ]);
+
+  const h = state.regime_hmm, prof = state.hmm_profile && state.hmm_profile[h];
+  const nStates = state.hmm_profile ? Object.keys(state.hmm_profile).length : 0;
+  $("hmmTip").dataset.tip = `The model has no fixed rules: it groups hours with similar behaviour into ${nStates || "a few"} states (B1 through B${nStates || "n"}, from calm to wild).`;
+  if (!prof) { $("hmmWhy").innerHTML = '<span class="dim">No model profile available.</span>'; return; }
+  const rankNote = h === "B1" ? "The calmest state." : (Object.keys(state.hmm_profile).sort().pop() === h ? "The wildest state." : "A middle state.");
+  $("hmmWhy").innerHTML = kvRows([
+    ["State", esc(h), "neutral", `${rankNote} States are ordered by average volatility.`],
+    ["Share of time", pct(prof.share, 0, false), "neutral", "How often the model chose this state."],
+    ["Volatility (ATR%)", pct(w.atr_pct, 2, false), "neutral", "Now, compared with the average in this state.", "", `avg. ${pct(prof.atr_pct, 2, false)}`],
+    ["Volume (z-score)", num(w.vol_z, 2), "neutral", "0 is average volume. The small tick on the scale is the average in this state.",
+      gauge(w.vol_z, -3, 3, [], true, prof.vol_z), `avg. ${num(prof.vol_z, 2)}`],
+    ["Funding rate", pct(w.funding, 4), "neutral", "Now, compared with the average in this state.", "", `avg. ${pct(prof.funding, 4)}`],
+    ["Return per hour", pct(prof.ret, 3), cls(prof.ret), "Average over all hours in this state."],
+  ]);
+}
+
+function renderAgreement() {
+  const a = state.agreement, ok = !!a;
+  $("agreeCard").style.opacity = ok ? 1 : .6;
+  const f = x => x == null ? "–" : pct(x, 0, false);
+  $("agreeAll").textContent = ok ? f(a.all) : "–";
+  $("agreeAll2").textContent = ok ? f(a.all) : "–";
+  $("agree30").textContent = ok ? f(a.d30) : "–";
+  $("agree365").textContent = ok ? f(a.d365) : "–";
+  $("agreeBar").style.width = ok ? (a.all*100).toFixed(1) + "%" : "0%";
+  $("agreeNow").innerHTML = ok ? (a.now ? '<span class="good">agree now</span>' : '<span style="color:var(--warn)">disagree now</span>') : "model not running yet";
+}
+
+function renderNeighbours() {
+  const tb = document.querySelector("#nb tbody"); tb.innerHTML = "";
+  for (const [name, o] of Object.entries(state.neighbours || {})) {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td>${esc(name)}</td><td class="n">${o.n}</td>` +
+      `<td class="n ${cls(o.mean)}">${pct(o.mean)}</td><td class="n ${cls(o.median)}">${pct(o.median)}</td>` +
+      `<td class="n">${pct(o.hit, 0, false)}</td><td class="n ${cls(o.min)}">${pct(o.min)}</td><td class="n ${cls(o.max)}">${pct(o.max)}</td>`;
+    tb.appendChild(tr);
+  }
+}
+
+/* ---------- validation card (collapsed by default) ---------- */
+const KIND_ORDER = { rules:0, hmm:1, combo:2 };
+function renderValidation() {
+  const all = (state.patterns || []).slice().sort((a, b) => (KIND_ORDER[a.kind] ?? 9) - (KIND_ORDER[b.kind] ?? 9));
+  const n = all.length, holds = all.filter(p => p.holds === true), no = all.filter(p => p.holds === false).length;
+  const few = all.filter(p => p.holds === null).length;
+  const btn = $("patToggle");
+  if (!n) {
+    $("valText").textContent = "No validation results yet: they follow after the first analysis.";
+    $("valDots").innerHTML = $("valKey").innerHTML = $("valNote").textContent = ""; btn.hidden = true; $("patBody").hidden = true;
+    return;
+  }
+  btn.hidden = false;
+  $("valText").innerHTML = `Out-of-sample validation: <b>${holds.length} of ${n}</b> examined patterns hold up on unseen test data.`;
+  $("valDots").innerHTML = all.map(p =>
+    `<i class="${p.holds === true ? "h" : p.holds === null ? "x" : ""}" title="${esc((KIND[p.kind] || p.kind) + ": " + p.label + " (" + p.horizon + ")")}"></i>`).join("");
+  const key = (c, t) => `<span><i style="background:${c}"></i>${t}</span>`;
+  $("valKey").innerHTML = key("var(--good)", `${holds.length} hold up`) + key("rgba(229,72,77,.45)", `${no} do not hold up`) +
+    (few ? key("var(--line2)", `${few} too little data`) : "");
+  $("valNote").textContent = holds.length
+    ? "Holds up: " + holds.map(p => `${p.label} (${p.horizon})`).join(", ")
+    : "No robust pattern found.";
+  btn.textContent = patOpen ? `Hide all ${n} tested patterns` : `Show all ${n} tested patterns`;
+  btn.setAttribute("aria-expanded", patOpen);
+  $("patBody").hidden = !patOpen;
+}
+
+/* ---------- patterns: filter + sort ---------- */
+const COLS = [
+  { k:"kind", t:"Type" }, { k:"label", t:"Regime" }, { k:"horizon", t:"Afterwards" },
+  { k:"n_train", t:"Train count", n:1 }, { k:"n_test", t:"Test count", n:1 },
+  { k:"mean_test", t:"Mean test", n:1 }, { k:"hit_test", t:"Positive test", n:1 }, { k:"holds", t:"Check", r:1 },
+];
+function renderPatterns() {
+  const head = $("pat").querySelector("thead");
+  head.innerHTML = "<tr>" + COLS.map(c => {
+    const arrow = sortKey === c.k ? (sortDir > 0 ? "▲" : "▼") : "";
+    return `<th class="sortable ${c.n ? "n" : ""}${c.r ? " r" : ""}" data-k="${c.k}">${c.t}<span class="arrow">${arrow}</span></th>`;
+  }).join("") + "</tr>";
+  head.querySelectorAll("th").forEach(th => th.onclick = () => {
+    const k = th.dataset.k; if (sortKey === k) sortDir = -sortDir; else { sortKey = k; sortDir = 1; }
+    renderPatterns();
+  });
+
+  const all = state.patterns || [];
+  let rows = all.filter(p => (kindFilter === "all" || p.kind === kindFilter) && (!holdsOnly || p.holds === true));
+  if (sortKey) {
+    const val = p => sortKey === "holds" ? (p.holds === true ? 2 : p.holds === false ? 0 : 1) : p[sortKey];
+    rows = rows.slice().sort((a, b) => {
+      const x = val(a), y = val(b);
+      if (x == null && y == null) return 0; if (x == null) return 1; if (y == null) return -1;
+      return (typeof x === "string" ? x.localeCompare(y, "en") : x - y) * sortDir;
+    });
+  }
+  const holds = all.filter(p => p.holds === true).length;
+  $("patSummary").textContent = `${rows.length} of ${all.length} patterns shown · ${holds} hold up in the check`;
+  const tb = $("pat").querySelector("tbody"); tb.innerHTML = "";
+  for (const p of rows) {
+    const verdict = p.holds === true ? '<span class="tt ok">holds up</span>' : p.holds === false ? '<span class="tt no">does not hold up</span>' : '<span class="tt few">too little data</span>';
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td>${esc(KIND[p.kind] || p.kind)}</td><td>${labelHtml(p.kind, p.label)}</td><td class="mono">${esc(p.horizon)}</td>` +
+      `<td class="n">${p.n_train}</td><td class="n">${p.n_test}</td><td class="n ${cls(p.mean_test)}">${pct(p.mean_test)}</td>` +
+      `<td class="n">${pct(p.hit_test, 0, false)}</td><td class="r">${verdict}</td>`;
+    tb.appendChild(tr);
+  }
+  const e = $("patEmpty");
+  e.hidden = rows.length > 0;
+  if (!rows.length) e.textContent = holdsOnly ? "No pattern holds up in the check." : "No patterns to show.";
+}
+
+/* ---------- timeline with price ---------- */
+function renderLegend() {
+  const keys = Object.keys(state.hmm_profile || {}).sort(); if (!keys.length) keys.push("B1", "B2", "B3");
+  const sw = (c, t, a) => `<span class="sw"><i style="background:${c};opacity:${a ?? 1}"></i>${t}</span>`;
+  $("legend").innerHTML =
+    `<div class="grp"><b>Trend</b>${sw(COL.up, "rising")}${sw(COL.down, "falling")}${sw(COL.side, "sideways")}</div>` +
+    `<div class="grp"><b>Vol.</b>${["calm","normal","wild"].map((v, i) => sw("#94a3b8", v, VOL_A[i] + .1)).join("")}</div>` +
+    `<div class="grp"><b>Model</b>${keys.map((k, i) => sw(COL[k] || COL.B1, k + (i === 0 ? " calm" : i === keys.length-1 ? " wild" : ""))).join("")}</div>` +
+    `<div class="grp"><b>Price</b><span class="sw"><i style="background:#e6e9ef;height:2px"></i>BTC in dollars (log)</span></div>`;
+}
+
+/* nice axis values for a logarithmic price axis: 1-2-5 first, then fill in as long as they are not too close together */
+function niceTicks(lo, hi, Y, minGap = 34) {
+  const kept = [];
+  for (const mults of [[1, 2, 5], [3, 4, 6, 8], [1.5, 2.5, 7, 9]]) {
+    const cand = [];
+    for (let k = 2; k <= 6; k++) for (const m of mults) cand.push(m * 10 ** k);
+    for (const v of cand.filter(v => v >= lo * .9 && v <= hi * 1.1).sort((a, b) => a - b)) {
+      if (kept.every(k => Math.abs(Y(v) - Y(k)) >= minGap)) kept.push(v);
+    }
+  }
+  return kept.sort((a, b) => a - b);
+}
+
+function drawTimeline() {
+  const cv = $("tl"), dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+  cv.width = W * dpr; cv.height = H * dpr;
+  const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const tl = state.timeline, pr = state.price;
+  if (!tl.length && !pr.length) { geo = null; return; }
+  const last = Math.max(pr.length ? pr[pr.length-1].ts : 0, tl.length ? tl[tl.length-1].ts : 0);
+  const first = Math.min(pr.length ? pr[0].ts : Infinity, tl.length ? tl[0].ts : Infinity);
+  const t0 = rangeDays ? Math.max(first, last - rangeDays * DAY) : first, t1 = last + DAY;
+  const padL = 58, padR = 12, padT = 12, stripH = 5, gap = 5, axisH = 22;
+  const strips = 3, stripsH = strips * stripH + (strips - 1) * gap;
+  const ph = H - padT - stripsH - axisH - 12, pw = W - padL - padR;
+  const X = ts => padL + (ts - t0) / (t1 - t0) * pw;
+  const vis = pr.filter(p => p.ts >= t0);
+  let lo = Infinity, hi = -Infinity; for (const p of vis) { if (p.c < lo) lo = p.c; if (p.c > hi) hi = p.c; }
+  if (!vis.length) { lo = 1; hi = 10; }
+  const lmin = Math.log(lo * .9), lmax = Math.log(hi * 1.1), Y = c => padT + (1 - (Math.log(c) - lmin) / (lmax - lmin)) * ph;
+
+  // price grid (almost invisible) and axis
+  g.font = "10.5px " + MONO; g.textBaseline = "middle"; g.textAlign = "right";
+  for (const v of niceTicks(lo, hi, Y)) {
+    const y = Y(v); g.strokeStyle = "rgba(255,255,255,.03)"; g.beginPath(); g.moveTo(padL, y); g.lineTo(W - padR, y); g.stroke();
+    g.fillStyle = "#565d6b"; g.fillText(usd(v), padL - 8, y);
+  }
+  const visTl = tl.filter(d => d.ts + DAY > t0);
+  const colW = d => Math.max(1, X(d.ts + DAY) - X(d.ts));
+  // background bands: rules-based trend, very subtle
+  for (const d of visTl) { const c = trendColor(d.rules, .035); if (c) { g.fillStyle = c; g.fillRect(X(d.ts), padT, colW(d) + .6, ph); } }
+  // price line with a soft vertical gradient beneath it
+  if (vis.length > 1) {
+    const base = padT + ph;
+    const grad = g.createLinearGradient(0, padT, 0, base);
+    grad.addColorStop(0, "rgba(255,255,255,0.07)"); grad.addColorStop(1, "rgba(255,255,255,0)");
+    g.beginPath();
+    vis.forEach((p, i) => { const x = X(p.ts + DAY / 2), y = Y(p.c); i ? g.lineTo(x, y) : g.moveTo(x, y); });
+    g.lineTo(X(vis[vis.length-1].ts + DAY / 2), base); g.lineTo(X(vis[0].ts + DAY / 2), base); g.closePath();
+    g.fillStyle = grad; g.fill();
+  }
+  g.strokeStyle = "#f2f4f8"; g.lineWidth = 1.6; g.lineJoin = "round"; g.lineCap = "round"; g.beginPath();
+  vis.forEach((p, i) => { const x = X(p.ts + DAY / 2), y = Y(p.c); i ? g.lineTo(x, y) : g.moveTo(x, y); });
+  g.stroke(); g.lineWidth = 1;
+  // ribbons: rules trend, rules volatility, model (continuous, no gaps)
+  const y0 = padT + ph + 12, ys = [y0, y0 + stripH + gap, y0 + 2 * (stripH + gap)];
+  g.textAlign = "right"; g.fillStyle = "#565d6b"; g.font = "9.5px " + MONO;
+  ["trend", "vol.", "model"].forEach((t, i) => g.fillText(t, padL - 8, ys[i] + stripH / 2));
+  for (const d of visTl) {
+    const x = X(d.ts), w = colW(d) + .6;
+    const tc = trendColor(d.rules, 1); if (tc) { g.fillStyle = tc; g.fillRect(x, ys[0], w, stripH); }
+    if (d.rules) { g.fillStyle = `rgba(148,163,184,${VOL_A[VOL_I[volOf(d.rules)] ?? 1]})`; g.fillRect(x, ys[1], w, stripH); }
+    if (d.hmm && COL[d.hmm]) { g.fillStyle = COL[d.hmm]; g.fillRect(x, ys[2], w, stripH); }
+  }
+  // year axis
+  g.font = "10.5px " + MONO; g.textAlign = "left"; g.textBaseline = "alphabetic"; g.fillStyle = "#565d6b";
+  const y0yr = new Date(t0).getUTCFullYear(), y1yr = new Date(t1).getUTCFullYear();
+  const many = (t1 - t0) / DAY > 365 * 3;
+  for (let yr = y0yr; yr <= y1yr; yr++) {
+    const x = X(Date.UTC(yr, 0, 1)); if (x < padL || x > W - padR - 24) continue;
+    g.fillText(String(yr), x + 2, H - 6);
+    g.strokeStyle = "rgba(255,255,255,.03)"; g.beginPath(); g.moveTo(x, padT); g.lineTo(x, padT + ph + 12 + stripsH); g.stroke();
+  }
+  if (!many) {   // short period: months too
+    for (let t = Date.UTC(new Date(t0).getUTCFullYear(), new Date(t0).getUTCMonth() + 1, 1); t < t1; ) {
+      const d = new Date(t), x = X(t);
+      if (x > padL && x < W - padR - 30 && d.getUTCMonth() !== 0) { g.fillText(d.toLocaleDateString("en-GB", { month:"short", timeZone:"UTC" }), x + 2, H - 6); }
+      t = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1);
+    }
+  }
+  geo = { t0, t1, padL, padR, W, H, padT, ph, stripsH, X, Y, vis };
+  if (hover != null) drawCrosshair(g);
+}
+
+function drawCrosshair(g) {
+  if (!geo || hover == null) return;
+  const x = geo.X(hover + DAY / 2);
+  g.strokeStyle = "rgba(230,233,239,.30)"; g.beginPath(); g.moveTo(x, geo.padT); g.lineTo(x, geo.padT + geo.ph + 12 + geo.stripsH); g.stroke();
+  const p = state.price.find(q => q.ts === hover);
+  if (p) {   // dot on the price line
+    g.fillStyle = "#ffffff"; g.strokeStyle = "#090A0C"; g.lineWidth = 2;
+    g.beginPath(); g.arc(x, geo.Y(p.c), 3.5, 0, Math.PI * 2); g.fill(); g.stroke(); g.lineWidth = 1;
+  }
+}
+
+function bindTimelineHover() {
+  const cv = $("tl"), tp = $("tip");
+  cv.addEventListener("mousemove", e => {
+    if (!geo || !state) return;
+    const r = cv.getBoundingClientRect(), x = e.clientX - r.left;
+    if (x < geo.padL || x > geo.W - geo.padR) { hideTip(); return; }
+    const ts = geo.t0 + (x - geo.padL) / (geo.W - geo.padL - geo.padR) * (geo.t1 - geo.t0), day = Math.floor(ts / DAY) * DAY;
+    const p = state.price.find(q => q.ts === day), d = state.timeline.find(q => q.ts === day);
+    hover = day; drawTimeline();
+    const none = '<span class="dim">–</span>';
+    tp.innerHTML = `<div class="d">${fmtDate(day)}</div>` +
+      `<div class="tp">${p ? usd(p.c) : "–"}</div>` +
+      `<div class="tr"><span class="tl">Trend</span>${d && d.rules ? trendTag(trendOf(d.rules)) : none}</div>` +
+      `<div class="tr"><span class="tl">Vol.</span>${d && d.rules ? volTag(volOf(d.rules)) : none}</div>` +
+      `<div class="tr"><span class="tl">Model</span>${d && d.hmm ? labelHtml("hmm", d.hmm) : none}</div>`;
+    tp.style.display = "block";
+    const w = tp.offsetWidth;
+    const left = x + 16 + w > r.width - 6 ? x - 16 - w : x + 16;     // left of the cursor when there is no room on the right
+    tp.style.left = Math.max(6, left) + "px"; tp.style.top = "14px";
+  });
+  cv.addEventListener("mouseleave", hideTip);
+  function hideTip() { tp.style.display = "none"; if (hover != null) { hover = null; if (state) drawTimeline(); } }
+}
+
+/* ---------- status and main render ---------- */
+function renderStatus() {
+  const d = state.data, pill = $("status"), t = $("statustext"), fs = $("footStatus").querySelector(".dot");
+  let short = "Live", full, level = d.status === "ok" ? "ok" : d.status === "behind" ? "behind" : "";
+  if (d.status === "empty") { short = "No data"; full = "No data yet"; }
+  else if (d.status === "behind") { short = "Behind"; full = `1m data is ${num(d.last_candle_s / 86400, 1)} days behind, catching up (${num(d.backfill_pct, 1)}%)`; }
+  else full = `Data up to date · last candle ${Math.round(d.last_candle_s)} s ago · gaps in the last 24h: ${d.gaps_24h}`;
+  const hw = state.health && state.health.status === "warning" ? state.health.warnings : [];
+  if (hw.length && d.status === "ok") { level = "behind"; short = "Warning"; full = "Warning: " + hw[0] + (hw.length > 1 ? ` (+${hw.length - 1})` : ""); }
+  pill.className = "st " + level; t.textContent = short; pill.title = full;
+  fs.style.background = level === "ok" ? "var(--good)" : level === "behind" ? "var(--warn)" : "var(--faint)";
+  const bits = [full];
+  if (d.last_candle_ts != null) bits.push("1m candle " + fmtTime(d.last_candle_ts));
+  if (d.last_funding_ts != null) bits.push("funding " + fmtTime(d.last_funding_ts));
+  $("foot").textContent = bits.join("  ·  ");
+  $("asof").textContent = state.as_of ? "· analysis as of " + fmtTime(state.as_of) : "";
+}
+
+function renderDisclaimer() {
+  const p = state.patterns || [], holds = p.filter(x => x.holds === true).length;
+  $("disclaimer").textContent = "Objective market monitor, no buy or sell signals" +
+    (p.length ? ` · ${holds} of ${p.length} patterns hold up on unseen data` : " · validation results follow after the first analysis") +
+    " · durations and transition probabilities are descriptive and not validated";
+}
+
+function render() {
+  const s = state, has = !!(s.regime_rules || s.regime_hmm);
+  renderStatus();
+  renderSummary();
+  renderDisclaimer();
+  renderCompass();
+  $("empty").hidden = has; $("main").hidden = !has;
+  if (!has) return;
+  $("rulesBadges").innerHTML = s.regime_rules ? badgeRules(s.regime_rules) : "–";
+  $("hmmBadges").innerHTML = s.regime_hmm ? badgeHmm(s.regime_hmm) : "–";
+  const nr = s.regime_rules ? streak("rules", trendOf) : null, nh = s.regime_hmm ? streak("hmm", x => x) : null;
+  $("rulesSince").textContent = s.regime_rules ? `Trend ${trendOf(s.regime_rules)} · ${nr}d` : "";
+  const hmmLag = s.hmm_as_of && s.as_of && s.as_of - s.hmm_as_of > 2 * 3600000;
+  $("hmmSince").textContent = s.regime_hmm ? `State ${s.regime_hmm} · ${nh}d` + (hmmLag ? ` · model as of ${fmtTime(s.hmm_as_of)}` : "") : "";
+  $("rulesDur").textContent = durText("rules"); $("hmmDur").textContent = durText("hmm");
+  // confirmation filter: explanation in the heading tooltip
+  const R = (state.transitions && state.transitions.rules) || {}, cb = R.confirm_bars, tb = R.trend_confirm_bars;
+  const parts = [];
+  if (cb > 1) parts.push(`${cb}-hour confirmation filter on volatility`);
+  if (tb > 1) parts.push(`${tb}-hour confirmation filter on the trend (a trend break therefore only becomes visible after ${tb} hours)`);
+  $("rulesTip").dataset.tip = "Regime based on fixed rules: trend from price versus the EMA200 and its slope, volatility from the ATR percentile." +
+    (parts.length ? " Active against noise: " + parts.join(" and ") + ". A label only changes after as many consecutive closed hourly candles. The compass (4h/1d/1w) is not filtered." : "");
+  renderNext(); renderWhy(); renderAgreement(); renderNeighbours(); renderLegend(); drawTimeline(); renderValidation(); renderPatterns();
+}
+
+function wire() {
+  const tabs = [...$("nextMode").querySelectorAll("button")];
+  const pick = m => { nextMode = m; if (state) renderNext(); };
+  tabs.forEach((b, i) => {
+    b.onclick = () => pick(b.dataset.m);
+    b.onkeydown = e => {   // arrow keys switch tabs
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      const t = tabs[(i + (e.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length];
+      pick(t.dataset.m); t.focus(); e.preventDefault();
+    };
+  });
+  $("patToggle").onclick = () => { patOpen = !patOpen; if (state) renderValidation(); };
+  $("range").querySelectorAll("button").forEach(b => b.onclick = () => {
+    rangeDays = +b.dataset.d; $("range").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); if (state) drawTimeline();
+  });
+  $("kindFilter").querySelectorAll("button").forEach(b => b.onclick = () => {
+    kindFilter = b.dataset.k; $("kindFilter").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); if (state) renderPatterns();
+  });
+  $("holdsOnly").onchange = e => { holdsOnly = e.target.checked; if (state) renderPatterns(); };
+  bindTimelineHover();
+  window.addEventListener("resize", () => { if (state && state.timeline) drawTimeline(); });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (state && state.timeline && !$("main").hidden) drawTimeline(); });
+}
+
+async function load() {
+  try {
+    const r = await fetch("/api/state", { cache:"no-store" });
+    state = await r.json(); render();
+  } catch (e) {
+    const p = $("status"); p.className = "st"; $("statustext").textContent = "No connection";
+  }
+}
+wire(); load(); setInterval(load, 30000);
+</script>
+</body>
+</html>

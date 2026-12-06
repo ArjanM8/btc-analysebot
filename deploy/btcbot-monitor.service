@@ -1,0 +1,11 @@
+[Unit]
+Description=BTC Analysis Bot hourly monitor (regime A, compass, composite conditions, notifications)
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/btcbot
+Environment=BTCBOT_DB=/opt/btcbot/data/btc.db
+Environment=PYTHONUNBUFFERED=1
+# Notifications: channels live in /opt/btcbot/.env (see README). The dash means: no error if the file is missing.
+EnvironmentFile=-/opt/btcbot/.env
+ExecStart=/opt/btcbot/venv/bin/python -m btcbot.monitor
